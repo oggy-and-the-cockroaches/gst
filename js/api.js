@@ -1,3 +1,13 @@
+import {
+    DEMO_PROFILE,
+    DEMO_DASHBOARD_STATS,
+    DEMO_RECENT_ACTIVITY,
+    DEMO_VENDOR_RISKS,
+    DEMO_ANALYTICS,
+    DEMO_GRAPH,
+    DEMO_CYCLES,
+} from './demo-data.js';
+
 // ── API Base URL Configuration ─────────────────────────────────────────
 function getApiBase() {
     const host = window.location.hostname;
@@ -11,7 +21,29 @@ function getApiBase() {
     return '/api';
 }
 
-const API_BASE = getApiBase();
+export const API_BASE = getApiBase();
+
+export function isDemoMode() {
+    return sessionStorage.getItem('demo_mode') === 'true';
+}
+
+export function enableDemoMode() {
+    sessionStorage.setItem('demo_mode', 'true');
+    // Create a lightweight unsigned demo token so getUser() works seamlessly
+    const header = btoa(JSON.stringify({ alg: 'none', typ: 'JWT' }));
+    const payload = btoa(JSON.stringify({
+        sub: DEMO_PROFILE.id,
+        email: DEMO_PROFILE.email,
+        name: DEMO_PROFILE.name,
+        role: DEMO_PROFILE.role,
+        exp: Math.floor(Date.now() / 1000) + 86400,
+    }));
+    sessionStorage.setItem('auth_token', `${header}.${payload}.demo`);
+}
+
+export function disableDemoMode() {
+    sessionStorage.removeItem('demo_mode');
+}
 
 // ── High Security Session Management ───────────────────────────────────
 
@@ -48,26 +80,12 @@ export async function requireAuth() {
     return true;
 }
 
-// 2. Immediate Termination when user leaves (tab switch / minimize)
-// Uses visibilitychange instead of pagehide to avoid firing on same-site navigation.
-let leaveTimer;
-document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') {
-        // Start a 1-second countdown — if tab stays hidden, wipe session (backend logout)
-        leaveTimer = setTimeout(() => {
-            api.logout();
-        }, 1000);
-    } else {
-        // User came back before 1s — cancel wipe
-        clearTimeout(leaveTimer);
-    }
-});
-
-// 3. Auto-Logout on Inactivity (10 Minutes)
+// 2. Auto-Logout on Inactivity (10 Minutes, skipped in Demo Mode)
 let inactivityTimer;
 const resetInactivityTimer = () => {
     clearTimeout(inactivityTimer);
     inactivityTimer = setTimeout(() => {
+        if (isDemoMode()) return;
         console.warn('High security: Logging out due to inactivity');
         api.logout();
     }, 10 * 60 * 1000); // 10 minutes
@@ -81,7 +99,33 @@ if (typeof window !== 'undefined') {
     resetInactivityTimer();
 }
 
+function getDemoResponse(method, path) {
+    if (path === '/dashboard/stats') return DEMO_DASHBOARD_STATS;
+    if (path === '/dashboard/recent-activity') return DEMO_RECENT_ACTIVITY;
+    if (path === '/dashboard/vendor-risks') return DEMO_VENDOR_RISKS;
+    if (path === '/analytics/detailed') return DEMO_ANALYTICS;
+    if (path === '/settings') return { notifications: true, auto_scan: true, risk_threshold: 70 };
+    if (path === '/user/profile') return DEMO_PROFILE;
+    if (path === '/graph/user' || path === '/graph/admin') return DEMO_GRAPH;
+    if (path.startsWith('/graph/node/')) {
+        const gstin = path.split('/').pop();
+        return DEMO_GRAPH.nodes.find(n => n.id === gstin) || { id: gstin, label: gstin, type: 'vendor', risk: 50 };
+    }
+    if (path.startsWith('/fraud/entity/')) {
+        const gstin = path.split('/').pop();
+        return DEMO_VENDOR_RISKS.find(v => v.gstin === gstin) || { gstin, risk_score: 45, status: 'Reviewed' };
+    }
+    if (path === '/fraud/cycles') return DEMO_CYCLES;
+    if (path === '/fraud/db-scan') return { status: 'completed', scanned: 1428, anomalies: 162, cycles: 1 };
+    if (path === '/invoices/upload') return { status: 'success', message: 'Demo invoice processed', matched: true };
+    return { ok: true };
+}
+
 async function request(method, path, body) {
+    if (isDemoMode()) {
+        return getDemoResponse(method, path);
+    }
+
     const token = await getToken();
     const isFormData = body instanceof FormData;
 
@@ -141,8 +185,12 @@ export const api = {
         return await request('POST', '/invoices/upload', formData);
     },
     logout: async () => {
+        const wasDemo = isDemoMode();
         sessionStorage.removeItem('auth_token');
-        try { await request('POST', '/auth/logout'); } catch (e) { }
+        disableDemoMode();
+        if (!wasDemo) {
+            try { await request('POST', '/auth/logout'); } catch (e) { }
+        }
         if (window.location.pathname !== '/index.html' && window.location.pathname !== '/') {
             window.location.href = 'index.html';
         }

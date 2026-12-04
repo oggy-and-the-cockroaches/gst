@@ -1,3 +1,5 @@
+import { API_BASE, isDemoMode } from './api.js';
+
 export function initSidebar(activePage) {
     console.log('[UI] Initializing Sidebar...');
     const sidebar = document.getElementById('sidebar');
@@ -28,6 +30,11 @@ export function initSidebar(activePage) {
         <div class="sidebar-logo" style="margin-bottom:40px; text-align:left; padding-left:15px">
             <div style="font-size:10px; color:var(--text-dim); letter-spacing:2px; font-weight:700">CORE SYSTEM</div>
             <div style="font-size:22px; color:var(--accent-light); font-weight:800; letter-spacing:-1px">GST RECON</div>
+            <div style="margin-top:8px;">
+                <span style="font-size:10px; padding:3px 8px; border-radius:999px; font-weight:700; letter-spacing:0.5px; ${isDemoMode() ? 'background:rgba(245,158,11,0.15); color:#fbbf24; border:1px solid rgba(245,158,11,0.3);' : 'background:rgba(16,185,129,0.15); color:#34d399; border:1px solid rgba(16,185,129,0.3);'}">
+                    ${isDemoMode() ? '● DEMO MODE' : '● LIVE BACKEND'}
+                </span>
+            </div>
         </div>
         
         <nav style="flex:1; display:flex; flex-direction:column; gap:5px">
@@ -81,7 +88,7 @@ export async function initHeader(api) {
         console.log('[UI] Profile loaded:', profile.email);
 
         const initials = profile.name ? profile.name.split(' ').filter(n => n).map(n => n[0]).join('').toUpperCase().substring(0, 2) : '??';
-        const profilePicUrl = `/api/user/profile-pic/${profile.id}`;
+        const profilePicUrl = `${API_BASE}/user/profile-pic/${profile.id}`;
 
         const profileHTML = `
             <div class="profile-container" id="profile-container" style="margin-left: 20px; flex-shrink: 0;">
