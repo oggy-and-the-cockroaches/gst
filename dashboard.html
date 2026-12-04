@@ -104,6 +104,27 @@
                     <tbody id="vendor-table-body"></tbody>
                 </table>
             </div>
+
+            <div class="card" style="margin-top:24px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:12px;">
+                    <div>
+                        <h3 style="margin:0">In-Browser GSTR-1 vs GSTR-2B Reconciler</h3>
+                        <p style="font-size:13px;color:var(--text-dim);margin:5px 0 0 0">Upload CSVs or load sample data to reconcile ITC instantly</p>
+                    </div>
+                    <button type="button" id="load-sample-csv-btn" class="btn" style="padding:8px 14px;font-size:12px;">⚡ Load Sample CSVs</button>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:14px;">
+                    <div>
+                        <label style="display:block;font-size:12px;color:var(--text-dim);margin-bottom:6px;">GSTR-1 CSV</label>
+                        <input type="file" id="gstr1-file" accept=".csv" style="font-size:12px;color:var(--text-dim);width:100%;">
+                    </div>
+                    <div>
+                        <label style="display:block;font-size:12px;color:var(--text-dim);margin-bottom:6px;">GSTR-2B CSV</label>
+                        <input type="file" id="gstr2b-file" accept=".csv" style="font-size:12px;color:var(--text-dim);width:100%;">
+                    </div>
+                </div>
+                <div id="recon-results" style="font-size:13px;color:var(--text-dim);"></div>
+            </div>
         </main>
 
         <aside class="right-bar">
@@ -352,12 +373,41 @@
                     });
                 }
 
-                const { exportToCSV, exportToJSON } = await import('./js/recon-utils.js');
+                const { exportToCSV, exportToJSON, parseCSV, reconcileGSTR, validateGSTIN } = await import('./js/recon-utils.js');
                 document.getElementById('export-csv-btn')?.addEventListener('click', () => {
                     exportToCSV('gst-vendor-risks.csv', normalizedVendors);
                 });
                 document.getElementById('export-json-btn')?.addEventListener('click', () => {
                     exportToJSON('gst-vendor-risks.json', normalizedVendors);
+                });
+
+                function showReconResults(g1Text, g2Text) {
+                    const out = document.getElementById('recon-results');
+                    const { summary, results } = reconcileGSTR(parseCSV(g1Text), parseCSV(g2Text));
+                    out.innerHTML = `
+                        <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:10px;color:white;">
+                            <span>Total: <strong>${summary.total}</strong></span>
+                            <span style="color:#34d399">Matched: <strong>${summary.matched}</strong></span>
+                            <span style="color:#fbbf24">Mismatched: <strong>${summary.mismatched}</strong></span>
+                            <span style="color:#f43f5e">Missing in 2B: <strong>${summary.missing}</strong></span>
+                            <span>ITC at Risk: <strong>${formatINR(summary.itcAtRisk)}</strong></span>
+                        </div>
+                    `;
+                }
+
+                let g1Data = '', g2Data = '';
+                document.getElementById('gstr1-file')?.addEventListener('change', async (e) => {
+                    g1Data = await e.target.files[0].text();
+                    if (g1Data && g2Data) showReconResults(g1Data, g2Data);
+                });
+                document.getElementById('gstr2b-file')?.addEventListener('change', async (e) => {
+                    g2Data = await e.target.files[0].text();
+                    if (g1Data && g2Data) showReconResults(g1Data, g2Data);
+                });
+                document.getElementById('load-sample-csv-btn')?.addEventListener('click', () => {
+                    g1Data = 'invoice_no,gstin,vendor_name,amount,itc_amount\nINV-101,27AAACA1234B1Z5,Apex Steel,425000,76500\nINV-102,29AABCK5678C1Z2,Kaveri Logistics,180000,32400\nINV-103,07AAACZ9988D1Z9,Zenith Traders,610000,109800';
+                    g2Data = 'invoice_no,gstin,vendor_name,amount,itc_amount\nINV-101,27AAACA1234B1Z5,Apex Steel,400000,72000\nINV-102,29AABCK5678C1Z2,Kaveri Logistics,180000,32400';
+                    showReconResults(g1Data, g2Data);
                 });
 
                 // Render Chart
